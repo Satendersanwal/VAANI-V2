@@ -8,6 +8,28 @@
 
 > **A full-stack, voice-first e-commerce platform.** Speak a command, VANI understands it, finds the products, manages your cart, and completes your order — all hands-free.
 
+## Tech Stack
+
+![React](https://img.shields.io/badge/React-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB_Atlas-47A248?logo=mongodb&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq_LLM-F55036)
+![Render](https://img.shields.io/badge/Render-000000?logo=render&logoColor=white)
+
+| Layer | Tools |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Zustand, Motion |
+| Voice | Web Speech API (speech-to-text in the browser) |
+| Backend | Python, FastAPI, Pydantic |
+| AI | Rule-based intent parser with a Groq LLM fallback (`openai/gpt-oss-20b`) |
+| Database | MongoDB Atlas |
+| Auth | JWT and bcrypt |
+| Hosting | Render |
+
 ---
 
 ## Table of Contents
@@ -203,14 +225,9 @@ The complete journey of a voice command from mic to response:
 | **TypeScript** | — | Type safety |
 | **Vite** | 6.3.5 | Build tool & dev server |
 | **Tailwind CSS** | 4.1.12 | Utility-first styling |
-| **Radix UI** | various | Accessible headless components |
 | **Motion** | 12.23.24 | Animations (Framer Motion successor) |
 | **Zustand** | 5.0.14 | Lightweight state management |
-| **React Router** | 7.13.0 | Client-side routing |
-| **Recharts** | 2.15.2 | Analytics charts |
-| **Sonner** | 2.0.3 | Toast notifications |
 | **Lucide React** | 0.487.0 | Icon library |
-| **shadcn/ui** | — | Component system (Radix + Tailwind) |
 
 ### Infrastructure
 
