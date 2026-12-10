@@ -1,6 +1,6 @@
 # VANI — Voice Assisted Navigation for Intelligent Commerce
 
-**[Live demo →](https://vani-v2.onrender.com)** (free hosting, so the first load can take up to a minute)
+**[Live demo →](https://satender-vaani.onrender.com)** (free hosting, so the first load can take up to a minute)
 
 > **A full-stack, voice-first e-commerce platform.** Speak a command, VANI understands it, finds the products, manages your cart, and completes your order — all hands-free.
 
@@ -230,10 +230,13 @@ VANI/
 │   ├── main.py                    # FastAPI app, CORS, router registration
 │   ├── requirements.txt
 │   ├── .env.example
-│   ├── seed_products.py           # Seed script for product catalog
+│   ├── seed_products.py           # Resets the product catalog
+│   ├── data/
+│   │   └── products.json          # Product catalog
 │   │
 │   ├── database/
-│   │   └── connection.py          # Motor async client + index creation
+│   │   ├── connection.py          # Motor async client + index creation
+│   │   └── seed.py                # Loads the catalog into an empty database
 │   │
 │   ├── middleware/
 │   │   └── auth_middleware.py     # JWT Bearer dependency
@@ -288,7 +291,6 @@ VANI/
         │   ├── App.tsx            # Entire SPA — pages, voice UI, state
         │   └── components/
         │       └── ui/            # 50+ shadcn/ui component files
-        ├── data/                  # Static product seed data (JSON)
         └── styles/                # Global CSS
 ```
 
@@ -1063,10 +1065,7 @@ pip install -r requirements.txt
 copy .env.example .env
 # Edit .env with your MongoDB URL, JWT secret, Groq key
 
-# 5. Seed the product catalog
-python seed_products.py
-
-# 6. Start the API server
+# 5. Start the API server (an empty database gets the product catalog automatically)
 uvicorn main:app --reload --port 8000
 ```
 

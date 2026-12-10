@@ -122,8 +122,6 @@ VANI/
         ├── app/
         │   ├── App.tsx        ← ★ Entire application (single-file, ~2600 lines)
         │   └── components/ui/ ← Shadcn/radix UI primitives
-        ├── data/
-        │   └── products.json  ← Fallback static product data
         └── styles/
             └── index.css      ← Global CSS, animations, fonts
 ```

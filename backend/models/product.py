@@ -1,6 +1,6 @@
 """Product document model for MongoDB.
 
-Mirrors the schema from frontend/src/data/products.json.
+Mirrors the schema from backend/data/products.json.
 """
 
 

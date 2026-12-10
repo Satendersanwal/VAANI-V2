@@ -1,5 +1,7 @@
 """
-Seed script — imports products from frontend/src/data/products.json into MongoDB.
+Seed script — imports products from data/products.json into MongoDB.
+
+The API does this by itself when the database is empty. Run this to reset the catalog.
 
 Usage:
     python seed_products.py
@@ -22,8 +24,7 @@ DB_NAME = "vani_db"
 
 # Path to the products JSON relative to this script
 PRODUCTS_JSON_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "..", "frontend", "src", "data", "products.json"
+    os.path.dirname(os.path.abspath(__file__)), "data", "products.json"
 )
 
 

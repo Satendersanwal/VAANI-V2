@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from database.connection import connect_to_mongodb, close_mongodb_connection
+from database.seed import seed_if_empty
 from routes.auth_routes import router as auth_router
 from routes.product_routes import router as product_router
 from routes.cart_routes import router as cart_router
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI):
     """Manage application lifecycle — startup and shutdown events."""
     # Startup
     await connect_to_mongodb()
+    await seed_if_empty()
     yield
     # Shutdown
     await close_mongodb_connection()
@@ -47,6 +49,7 @@ _default_origins = [
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
+    "https://satender-vaani.onrender.com",  # the live website
 ]
 
 _env_origins = os.getenv("ALLOWED_ORIGINS", "")
