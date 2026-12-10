@@ -922,7 +922,7 @@ function BrandTagline() {
           className="text-lg md:text-xl font-semibold"
           style={{ color: tv(T.textPrimary, dark) }}
         >
-          Say "HEY VANI" to start shopping with your voice
+          Tap the mic and say "show me jeans"
         </motion.p>
 
         {/* Subtle Description */}
@@ -1920,8 +1920,25 @@ function NotificationPanel({ open, onClose }: { open: boolean; onClose: () => vo
 
 // ─── Voice Popup ──────────────────────────────────────────────────────────────
 
-function VoicePopup({ open, transcript, listening, onClose }: {
-  open: boolean; transcript: string; listening: boolean; onClose: () => void;
+// Why the browser's speech recognition failed, in words a visitor can act on.
+function speechErrorMessage(code?: string) {
+  switch (code) {
+    case "not-allowed":
+    case "service-not-allowed":
+      return "Microphone is blocked. Click the icon left of the web address and allow the microphone.";
+    case "no-speech":
+      return "I didn't hear anything. Tap the mic and speak right away.";
+    case "audio-capture":
+      return "No microphone found. Check that it is connected and switched on.";
+    case "network":
+      return "Your browser couldn't reach its speech service. Try Google Chrome or another network.";
+    default:
+      return `Voice didn't work (${code ?? "unknown error"}). Please try Google Chrome.`;
+  }
+}
+
+function VoicePopup({ open, transcript, listening, failed, onClose }: {
+  open: boolean; transcript: string; listening: boolean; failed: boolean; onClose: () => void;
 }) {
   const dark = useDark();
 
@@ -1950,7 +1967,7 @@ function VoicePopup({ open, transcript, listening, onClose }: {
               </span>
             )}
           </div>
-          {!listening && transcript && (
+          {!listening && !failed && transcript && (
             <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: P.teal }}>
               <Check size={13} /> Command processed
             </div>
@@ -2361,6 +2378,7 @@ export default function App() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceFailed, setVoiceFailed] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [dark, setDark] = useState(false);
   const [search, setSearch] = useState("");
@@ -2585,6 +2603,7 @@ export default function App() {
       popupTimerRef.current = window.setTimeout(() => setVoiceOpen(false), 3000);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Voice command failed";
+      setVoiceFailed(true);
       setTranscript(msg.includes("authenticated") || msg.includes("Not authenticated")
         ? "Please sign in to use voice commands."
         : msg);
@@ -2596,29 +2615,37 @@ export default function App() {
 
   const startListening = useCallback(() => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { setTranscript("Voice recognition not supported."); setVoiceOpen(true); return; }
+    if (!SR) {
+      setVoiceFailed(true);
+      setTranscript("This browser doesn't support voice. Please use Google Chrome.");
+      setVoiceOpen(true);
+      return;
+    }
     const r = new SR();
     let finalText = "";
     r.lang = "en-IN"; r.continuous = false; r.interimResults = true;
     r.onstart = () => {
       window.clearTimeout(popupTimerRef.current); // don't let the last command close this one
-      setListening(true); setVoiceOpen(true); setTranscript(""); finalText = "";
+      setListening(true); setVoiceFailed(false); setVoiceOpen(true); setTranscript(""); finalText = "";
     };
     r.onresult = (e: any) => {
       finalText = Array.from(e.results).map((x: any) => x[0].transcript).join("");
       setTranscript(finalText);
     };
-    r.onerror = (e: any) => {
+    let failed = false;
+    const fail = (message: string) => {
+      failed = true;
       setListening(false);
+      setVoiceFailed(true);
       setVoiceOpen(true);
-      setTranscript(e?.error === "not-allowed"
-        ? "Microphone is blocked. Allow it in your browser settings."
-        : "Could not understand. Please try again.");
+      setTranscript(message);
     };
+    r.onerror = (e: any) => fail(speechErrorMessage(e?.error));
     r.onend = () => {
       setListening(false);
       const cmd = finalText.trim();
       if (cmd) processVoiceCommand(cmd);
+      else if (!failed) fail(speechErrorMessage("no-speech"));
     };
     recognitionRef.current = r;
     r.start();
@@ -2628,6 +2655,7 @@ export default function App() {
   const handleMicClick = () => {
     if (!useAuth.getState().isAuthenticated()) {
       openAuth("login");
+      setVoiceFailed(true);
       setTranscript("Please sign in to use voice commands.");
       setVoiceOpen(true);
       return;
@@ -2755,7 +2783,7 @@ export default function App() {
           <FiltersPanel open={filtersOpen} onClose={() => setFiltersOpen(false)} onApply={applyFilters} />
           <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} />
           <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
-          <VoicePopup open={voiceOpen} transcript={transcript} listening={listening} onClose={() => setVoiceOpen(false)} />
+          <VoicePopup open={voiceOpen} transcript={transcript} listening={listening} failed={voiceFailed} onClose={() => setVoiceOpen(false)} />
           <SearchResults
             open={submittedSearch.trim() !== ""}
             query={submittedSearch}
