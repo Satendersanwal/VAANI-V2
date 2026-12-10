@@ -2,6 +2,10 @@
 
 **[Live demo →](https://satender-vaani.onrender.com)** (free hosting, so the first load can take up to a minute)
 
+![VANI demo: searching, adding to cart and checking out by voice](docs/demo.webp)
+
+*Searching, adding to cart and checking out by voice.*
+
 > **A full-stack, voice-first e-commerce platform.** Speak a command, VANI understands it, finds the products, manages your cart, and completes your order — all hands-free.
 
 ---
