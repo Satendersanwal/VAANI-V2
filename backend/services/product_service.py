@@ -15,6 +15,16 @@ def _serialize_product(doc: dict) -> dict:
     return doc
 
 
+def _price_filter(price_min: Optional[float], price_max: Optional[float]) -> dict:
+    """Price range filter. A few catalog rows have no price, so never show those."""
+    price: dict = {"$gt": 0}
+    if price_min is not None:
+        price["$gte"] = price_min
+    if price_max is not None:
+        price["$lte"] = price_max
+    return price
+
+
 async def get_products(
     page: int = 1,
     limit: int = 20,
@@ -27,20 +37,12 @@ async def get_products(
 ) -> dict:
     """Get paginated, filterable product list."""
     db = get_database()
-    query: dict = {}
+    query: dict = {"price": _price_filter(price_min, price_max)}
 
     if category:
         query["category"] = {"$regex": re.escape(category), "$options": "i"}
     if brand:
         query["brand"] = {"$regex": re.escape(brand), "$options": "i"}
-    if price_min is not None or price_max is not None:
-        query["price"] = {}
-        if price_min is not None:
-            query["price"]["$gte"] = price_min
-        if price_max is not None:
-            query["price"]["$lte"] = price_max
-        if not query["price"]:
-            del query["price"]
     if rating_min is not None:
         query["rating"] = {"$gte": rating_min}
 
@@ -92,29 +94,31 @@ async def search_products(
     page: int = 1,
     limit: int = 20,
     sort_by: Optional[str] = None,
+    brand: Optional[str] = None,
 ) -> dict:
     """Search products using text search or regex fallback."""
     db = get_database()
 
     # Build the filter
-    filters: dict = {}
+    filters: dict = {"price": _price_filter(price_min, price_max)}
+    # Conditions that each need their own $or are combined under $and.
+    clauses: list[dict] = []
 
     if category:
         filters["category"] = {"$regex": re.escape(category), "$options": "i"}
+    if brand:
+        filters["brand"] = {"$regex": re.escape(brand), "$options": "i"}
     if color:
-        filters["$or"] = [
-            {"name": {"$regex": re.escape(color), "$options": "i"}},
-            {"about": {"$regex": re.escape(color), "$options": "i"}},
-            {"description": {"$regex": re.escape(color), "$options": "i"}},
-        ]
-    if price_min is not None or price_max is not None:
-        filters["price"] = {}
-        if price_min is not None:
-            filters["price"]["$gte"] = price_min
-        if price_max is not None:
-            filters["price"]["$lte"] = price_max
+        color_regex = {"$regex": rf"\b{re.escape(color)}\b", "$options": "i"}
+        clauses.append({"$or": [
+            {"name": color_regex},
+            {"about": color_regex},
+            {"description": color_regex},
+        ]})
     if rating_min is not None:
         filters["rating"] = {"$gte": rating_min}
+    if clauses:
+        filters["$and"] = clauses
 
     # Try $text search first, fall back to regex
     try:
@@ -153,16 +157,14 @@ async def search_products(
 
     # Regex fallback — search across multiple fields
     regex = {"$regex": re.escape(query), "$options": "i"}
-    regex_filter = {
-        "$or": [
-            {"name": regex},
-            {"brand": regex},
-            {"category": regex},
-            {"about": regex},
-            {"description": regex},
-        ],
-        **filters,
-    }
+    text_match = {"$or": [
+        {"name": regex},
+        {"brand": regex},
+        {"category": regex},
+        {"about": regex},
+        {"description": regex},
+    ]}
+    regex_filter = {**filters, "$and": [*clauses, text_match]}
 
     total = await db.products.count_documents(regex_filter)
     skip = (page - 1) * limit

@@ -34,14 +34,19 @@ async def dispatch_intent(intent: ParsedIntent, user_id: str, command: str = "")
     try:
         if intent.intent == "search_products":
             search_query = _search_query(intent)
+            filters = {
+                "color": intent.color,
+                "price_min": intent.price_min,
+                "price_max": intent.price_max,
+                "limit": 50,
+            }
+            category = _category_filter(intent, search_query)
             result = await product_service.search_products(
-                query=search_query,
-                category=_category_filter(intent, search_query),
-                color=intent.color,
-                price_min=intent.price_min,
-                price_max=intent.price_max,
-                limit=50,
+                query=search_query, category=category, brand=intent.brand, **filters
             )
+            # The LLM can name a category or brand the catalog doesn't use.
+            if result["total"] == 0 and (category or intent.brand):
+                result = await product_service.search_products(query=search_query, **filters)
             label = search_query or intent.color or "products"
             response_data = {
                 "action": "search_products",
@@ -85,11 +90,12 @@ async def dispatch_intent(intent: ParsedIntent, user_id: str, command: str = "")
             if intent.product_name:
                 # Find matching item in cart
                 cart = await cart_service.get_cart(user_id)
-                matched_item = None
-                for item in cart["items"]:
-                    if intent.product_name.lower() in item["name"].lower():
-                        matched_item = item
-                        break
+                # "blue jeans" should match "Women's Blue Cargo Jeans".
+                words = [w.rstrip("s") for w in intent.product_name.lower().split()]
+                matched_item = next(
+                    (i for i in cart["items"] if all(w in i["name"].lower() for w in words)),
+                    None,
+                )
 
                 if matched_item:
                     updated_cart = await cart_service.remove_from_cart(
@@ -132,7 +138,7 @@ async def dispatch_intent(intent: ParsedIntent, user_id: str, command: str = "")
             cart = await cart_service.get_cart(user_id)
             response_data = {
                 "action": "open_cart",
-                "message": f"Your cart has {cart['item_count']} items",
+                "message": f"Your cart has {cart['item_count']} item{'' if cart['item_count'] == 1 else 's'}",
                 "data": cart,
             }
 
@@ -194,9 +200,10 @@ async def dispatch_intent(intent: ParsedIntent, user_id: str, command: str = "")
 
     except Exception as e:
         success = False
+        print(f"[ERROR] Voice command failed: {e}")
         response_data = {
             "action": intent.intent,
-            "message": f"An error occurred: {str(e)}",
+            "message": "Something went wrong. Please try again.",
             "data": None,
         }
 

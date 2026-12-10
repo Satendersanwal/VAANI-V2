@@ -152,7 +152,7 @@ VANI/
 │         ▼                                                   │
 │  ┌──────────────┐     low confidence    ┌───────────────┐   │
 │  │ Rule-Based   │ ───────────────────▶  │  Groq LLM     │   │
-│  │ Intent Parser│ ◀── parsed intent ─── │  (llama-3.1)  │   │
+│  │ Intent Parser│ ◀── parsed intent ─── │  (gpt-oss-20b)│   │
 │  └──────┬───────┘                       └───────────────┘   │
 │         │  ParsedIntent                                      │
 │         ▼                                                    │
@@ -329,7 +329,7 @@ Voice Text (string)
      │           │
      │           ▼
      │   ┌────────────────┐
-     │   │  Groq LLM      │  llama-3.1-8b-instant model
+     │   │  Groq LLM      │  openai/gpt-oss-20b model
      │   │  _groq_parse() │  Structured JSON output (response_format)
      │   └───────┬────────┘
      │           │
@@ -918,7 +918,7 @@ After extracting structured fields, the parser cleans the query text:
 
 When rule-based confidence < 0.70:
 
-- Model: `llama-3.1-8b-instant` (fast, cheap, accurate for structured extraction)
+- Model: `openai/gpt-oss-20b` (fast, cheap, accurate for structured extraction)
 - Temperature: `0.1` (low → deterministic, consistent output)
 - Response format: JSON object (forced via `response_format={"type": "json_object"}`)
 - Prompt instructs the model to output **only** JSON with supported intent fields

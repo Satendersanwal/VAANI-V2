@@ -71,6 +71,43 @@ def test_product_details(command, expected):
     _assert_fields(result, expected)
 
 
+@pytest.mark.parametrize("command,price_max", [
+    ("show me jeans under ₹2,000", 2000.0),
+    ("show me jeans under rs. 500", 500.0),
+    ("show me jeans under 500 rupees", 500.0),
+    ("show me jeans under $50.", 50.0),
+])
+def test_spoken_price_formats(command, price_max):
+    result = _rule_based_parse(command)
+    assert result.price_max == price_max
+    assert result.query == "jeans"
+
+
+def test_price_range_is_removed_from_query():
+    result = _rule_based_parse("show me jeans between 20 and 40")
+    assert (result.price_min, result.price_max, result.query) == (20.0, 40.0, "jeans")
+
+
+@pytest.mark.parametrize("command", [
+    "i need something to wear for a beach wedding",
+    "what should i get my dad for his birthday",
+    "show me something warm for the winter",
+])
+def test_conversational_requests_go_to_the_llm(command):
+    assert _rule_based_parse(command).confidence < CONFIDENCE_THRESHOLD
+
+
+@pytest.mark.parametrize("command,intent", [
+    ("add this item to cart", "add_to_cart"),
+    ("add to cart please", "add_to_cart"),
+    ("remove it from my cart", "remove_from_cart"),
+])
+def test_vague_product_names_are_ignored(command, intent):
+    result = _rule_based_parse(command)
+    assert result.intent == intent
+    assert result.product_name is None
+
+
 def test_show_me_back_is_search_not_pagination():
     result = _rule_based_parse("show me back")
     assert result.intent == "search_products"

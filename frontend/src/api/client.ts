@@ -56,10 +56,25 @@ async function request(
   });
 
   if (!res.ok) {
+    // An expired login: drop it so the app asks the user to sign in again.
+    if (res.status === 401 && token && !endpoint.startsWith("/auth/")) {
+      clearToken();
+      clearStoredUser();
+      window.dispatchEvent(new Event("vani:session-expired"));
+      throw new Error("Your session expired. Please sign in again.");
+    }
+
     const error = await res.json().catch(() => ({ detail: res.statusText }));
     const detail = error.detail;
+    // Validation errors name the field, e.g. "phone: String should have at least 10 characters".
     const message = Array.isArray(detail)
-      ? detail.map((e: { msg?: string }) => e.msg).filter(Boolean).join(", ")
+      ? detail
+        .map((e: { loc?: (string | number)[]; msg?: string }) => {
+          const field = e.loc?.[e.loc.length - 1];
+          return field ? `${field}: ${e.msg}` : e.msg;
+        })
+        .filter(Boolean)
+        .join(", ")
       : typeof detail === "string"
         ? detail
         : `Request failed: ${res.status}`;

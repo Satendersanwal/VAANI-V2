@@ -27,6 +27,7 @@ async def search_products(
         query=q,
         category=category,
         color=color,
+        brand=brand,
         price_min=price_min,
         price_max=price_max,
         rating_min=rating_min,

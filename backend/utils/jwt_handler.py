@@ -7,11 +7,16 @@ from jose import JWTError, jwt
 from fastapi import HTTPException, status
 
 import os
+import secrets
 from dotenv import load_dotenv
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("JWT_SECRET", "fallback-dev-secret-change-in-production")
+SECRET_KEY = os.getenv("JWT_SECRET")
+if not SECRET_KEY:
+    # A default written in the code would let anyone forge a login.
+    SECRET_KEY = secrets.token_urlsafe(48)
+    print("[WARN] JWT_SECRET is not set. Using a temporary one, so logins reset on restart.")
 ALGORITHM = "HS256"
 EXPIRY_HOURS = int(os.getenv("JWT_EXPIRY_HOURS", "24"))
 

@@ -16,6 +16,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+# Groq retires models from time to time, so this can be changed without a code edit.
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 
 @dataclass
@@ -63,11 +65,30 @@ COLORS = [
     "teal", "gold", "silver", "cream", "olive", "wine", "coral",
 ]
 
+# Words that point at "whatever is on screen" rather than naming a product.
+VAGUE_NAMES = {
+    "this", "that", "it", "the", "item", "this item", "that item", "product",
+    "this product", "that product", "one", "this one", "that one",
+}
+
 # ── Rule-Based Parser ──────────────────────────────────────────────────────
+
+def _normalize(command: str) -> str:
+    """Clean up speech-to-text output so the rules can read it.
+
+    Browsers write prices as "₹2,000" or "500 rupees" and may add punctuation.
+    """
+    cmd = command.lower().strip()
+    cmd = re.sub(r"(?<=\d),(?=\d{2,3}\b)", "", cmd)
+    cmd = re.sub(r"(?:₹|\$|\brs\.?|\binr\b)\s*(?=\d)", "", cmd)
+    cmd = re.sub(r"(?<=\d)\s*(?:rupees?|dollars?|bucks?)\b", "", cmd)
+    cmd = re.sub(r"\s+", " ", cmd)
+    return cmd.strip(" .!?,")
+
 
 def _rule_based_parse(command: str) -> ParsedIntent:
     """Parse a voice command using regex and keyword matching."""
-    cmd = command.lower().strip()
+    cmd = _normalize(command)
 
     # ── Checkout ──
     if re.search(r"\b(checkout|check\s*out|place\s*(my\s+)?order|buy\s+now|purchase|pay)\b", cmd):
@@ -75,7 +96,7 @@ def _rule_based_parse(command: str) -> ParsedIntent:
 
     # ── Add to cart (before generic cart navigation) ──
     # Match "add to cart" / "add it to cart" shorthand (no product name — frontend adds first visible)
-    if re.search(r"^(?:please\s+)?(?:add|put)\s+(?:it\s+)?(?:to|in|into)\s+(?:my\s+)?(?:cart|basket)$", cmd):
+    if re.search(r"^(?:please\s+)?(?:add|put)\s+(?:it\s+)?(?:to|in|into)\s+(?:my\s+)?(?:cart|basket)(?:\s+please)?$", cmd):
         return ParsedIntent(intent="add_to_cart", confidence=0.95)
 
     add_match = re.search(
@@ -85,7 +106,7 @@ def _rule_based_parse(command: str) -> ParsedIntent:
     if add_match:
         product_name = add_match.group(2).strip()
         intent = ParsedIntent(intent="add_to_cart", confidence=0.9, product_name=product_name or None)
-        if not product_name or product_name in {"this", "that", "it", "the"}:
+        if not product_name or product_name in VAGUE_NAMES:
             intent.product_name = None
             intent.confidence = 0.85
         return intent
@@ -107,8 +128,9 @@ def _rule_based_parse(command: str) -> ParsedIntent:
     )
     if remove_match:
         product_name = remove_match.group(2).strip()
-        intent = ParsedIntent(intent="remove_from_cart", confidence=0.9, product_name=product_name)
-        return intent
+        if product_name in VAGUE_NAMES:
+            product_name = None
+        return ParsedIntent(intent="remove_from_cart", confidence=0.9, product_name=product_name)
 
     # ── Cart navigation ──
     if re.search(r"\b(open|show|view|see|display)\b.*\b(cart|basket)\b", cmd):
@@ -157,7 +179,8 @@ def _rule_based_parse(command: str) -> ParsedIntent:
         intent.price_min = float(price_min_match.group(1))
         intent.confidence += 0.1
 
-    price_range_match = re.search(r"\$?\s*(\d+(?:\.\d+)?)\s*(?:to|-)\s*\$?\s*(\d+(?:\.\d+)?)\b", cmd)
+    range_pattern = r"(?:\bbetween\s+)?\b(\d+(?:\.\d+)?)\s*(?:to|-|and)\s*(\d+(?:\.\d+)?)\b"
+    price_range_match = re.search(range_pattern, cmd)
     if price_range_match:
         intent.price_min = float(price_range_match.group(1))
         intent.price_max = float(price_range_match.group(2))
@@ -180,11 +203,13 @@ def _rule_based_parse(command: str) -> ParsedIntent:
     # Build query from remaining text after stripping command prefixes
     query = cmd
     query = re.sub(
-        r"^(?:please\s+)?(?:show\s+me|find(?:\s+me)?|search\s+for|look\s+for|i\s+want(?:\s+to\s+buy)?|get\s+me|display|browse)\s+",
+        r"^(?:please\s+)?(?:show\s+me|show|find(?:\s+me)?|search\s+for|look\s+for|i(?:'m|\s+am)\s+looking\s+for|i\s+want(?:\s+to\s+buy)?|i\s+need|get\s+me|display|browse)\s+",
         "",
         query,
     )
     # Strip price constraints from free-text query
+    if price_range_match:
+        query = re.sub(range_pattern, "", query)
     if intent.price_max:
         query = re.sub(r"\b(?:under|below|less\s+than|max|upto|up\s+to)\s*\$?\s*\d+(?:\.\d+)?\b", "", query)
     if intent.price_min:
@@ -193,28 +218,41 @@ def _rule_based_parse(command: str) -> ParsedIntent:
 
     # Remove filler words; keep meaningful terms (including category/color words)
     if query:
-        query = re.sub(r"\b(some|any|the|a|an|please|kind\s+of|sort\s+of|to\s+buy)\b", " ", query)
+        query = re.sub(r"\b(some|any|all|the|a|an|please|kind\s+of|sort\s+of|to\s+buy|products?|items?)\b", " ", query)
         query = re.sub(r"\s+", " ", query).strip()
 
     if query:
         intent.query = query
 
-    return _finalize_search_intent(intent)
+    return _score_rule_search(_finalize_search_intent(intent))
 
 
 def _finalize_search_intent(intent: ParsedIntent) -> ParsedIntent:
     """Ensure search intents always carry a usable query string."""
-    if intent.intent != "search_products":
-        intent.confidence = min(intent.confidence, 1.0)
-        return intent
-
     if not intent.query:
         intent.query = intent.category or intent.brand or intent.color
 
-    if intent.query:
-        intent.confidence = max(intent.confidence, 0.8)
-
     intent.confidence = min(intent.confidence, 1.0)
+    return intent
+
+
+def _score_rule_search(intent: ParsedIntent) -> ParsedIntent:
+    """Decide whether the rules understood a search or the LLM should read it.
+
+    Short product phrases ("blue jeans") are safe. A long sentence such as
+    "something to wear to a beach wedding" is left to the LLM.
+    """
+    if not intent.query:
+        return intent
+
+    words = len(intent.query.split())
+    has_filter = bool(intent.category or intent.color) or (
+        intent.price_min is not None or intent.price_max is not None
+    )
+    if words <= 3 or (has_filter and words <= 5):
+        intent.confidence = min(max(intent.confidence, 0.8), 1.0)
+    else:
+        intent.confidence = 0.5
     return intent
 
 
@@ -262,17 +300,19 @@ async def _groq_parse(command: str) -> ParsedIntent:
     try:
         from groq import AsyncGroq
 
-        client = AsyncGroq(api_key=GROQ_API_KEY)
+        client = AsyncGroq(api_key=GROQ_API_KEY, timeout=10, max_retries=1)
 
         response = await client.chat.completions.create(
-            model="llama-3.1-8b-instant",
+            model=GROQ_MODEL,
             messages=[
                 {"role": "system", "content": GROQ_SYSTEM_PROMPT},
                 {"role": "user", "content": command},
             ],
             temperature=0.1,
-            max_tokens=256,
+            # gpt-oss models think before answering, and that counts as output.
+            max_tokens=1024,
             response_format={"type": "json_object"},
+            extra_body={"reasoning_effort": "low"} if "gpt-oss" in GROQ_MODEL else None,
         )
 
         content = response.choices[0].message.content

@@ -23,6 +23,7 @@ class VoiceCommandResponse(BaseModel):
     data: dict | list | None = None
     intent: dict
     success: bool
+    search_query: str | None = None
 
 
 @router.post("/command", response_model=VoiceCommandResponse)

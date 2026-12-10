@@ -176,11 +176,11 @@ const useAuth = create<AuthStore>((set, get) => ({
 }));
 
 interface CartStore {
-  items: CartItem[]; wishlist: string[];
+  items: CartItem[]; wishlist: Product[];
   addItem: (p: Product) => Promise<boolean>;
   removeItem: (id: string) => Promise<void>;
   updateQty: (id: string, qty: number) => Promise<void>;
-  toggleWishlist: (id: string) => void;
+  toggleWishlist: (p: Product) => void;
   total: () => number; count: () => number;
   fetchCart: () => Promise<void>;
   clearCart: () => void;
@@ -220,8 +220,10 @@ const useCart = create<CartStore>((set, get) => ({
       console.error("Cart update error", e);
     }
   },
-  toggleWishlist: (id) => set((s) => ({
-    wishlist: s.wishlist.includes(id) ? s.wishlist.filter((w) => w !== id) : [...s.wishlist, id],
+  toggleWishlist: (product) => set((s) => ({
+    wishlist: s.wishlist.some((w) => w.id === product.id)
+      ? s.wishlist.filter((w) => w.id !== product.id)
+      : [...s.wishlist, product],
   })),
   total: () => get().items.reduce((s, i) => s + i.price * i.quantity, 0),
   count: () => get().items.reduce((s, i) => s + i.quantity, 0),
@@ -248,28 +250,65 @@ interface ProductStore {
   recentlyViewed: Product[];
   trendingProducts: Product[];
   bestSellers: Product[];
+  status: "loading" | "ready" | "error";
   fetchProducts: () => Promise<void>;
 }
 
 const useProductStore = create<ProductStore>((set) => ({
   allProducts: [], heroProducts: [], recommendedProducts: [],
   recentlyViewed: [], trendingProducts: [], bestSellers: [],
+  status: "loading",
   fetchProducts: async () => {
-    try {
-      const data = await productsApi.list({ limit: 100 });
-      let products = (data.products || data.items || data).map((p: Record<string, unknown>) => normalizeProduct(p));
-      products = products.sort(() => 0.5 - Math.random());
-      set({
-        allProducts: products,
-        heroProducts: products.slice(0, 3),
-        recommendedProducts: products.slice(3, 9),
-        recentlyViewed: products.slice(9, 15),
-        trendingProducts: products.slice(15, 21),
-        bestSellers: products.slice(21, 27),
-      });
-    } catch (e) { console.error("Products fetch error", e); }
+    set({ status: "loading" });
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const data = await productsApi.list({ limit: 100 });
+        let products = (data.products || data.items || data).map((p: Record<string, unknown>) => normalizeProduct(p));
+        products = products.sort(() => 0.5 - Math.random());
+        set({
+          status: "ready",
+          allProducts: products,
+          heroProducts: products.slice(0, 3),
+          recommendedProducts: products.slice(3, 9),
+          recentlyViewed: products.slice(9, 15),
+          trendingProducts: products.slice(15, 21),
+          bestSellers: products.slice(21, 27),
+        });
+        return;
+      } catch (e) {
+        console.error("Products fetch error", e);
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 4000));
+      }
+    }
+    set({ status: "error" });
   }
 }));
+
+function ServerStatus() {
+  const dark = useDark();
+  const { status, fetchProducts } = useProductStore();
+  if (status === "ready") return null;
+  return (
+    <div className="max-w-[600px] mx-auto px-6 py-10 flex flex-col items-center gap-4 text-center">
+      {status === "loading" ? (
+        <>
+          <Loader color={tv(T.textPrimary, dark)} size={36} />
+          <p className="text-sm" style={{ color: tv(T.textSecond, dark) }}>
+            Loading products. The free server can take up to a minute to wake up.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="text-sm" style={{ color: tv(T.textSecond, dark) }}>Couldn't reach the server.</p>
+          <button onClick={fetchProducts} className="px-5 py-2.5 rounded-full text-sm font-semibold"
+            style={{ background: tv(T.btnBg, dark), color: tv(T.btnText, dark) }}>
+            Try again
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
@@ -498,22 +537,24 @@ const CatIcon = ({ id, color }: { id: string; color: string }) => {
 
 // ─── Categories Data ──────────────────────────────────────────────────────────
 
+// Labels match what is actually in the product catalog.
 const categories = [
-  { id: "c1", label: "Electronics", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c2", label: "Fashion", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c3", label: "Footwear", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c4", label: "Watches", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c5", label: "Bags", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c6", label: "Sports", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c7", label: "Beauty", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c8", label: "Books", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c9", label: "Home", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
-  { id: "c10", label: "Gaming", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c1", label: "Jeans", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c2", label: "T-Shirts", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c3", label: "Sneakers", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c4", label: "Polos", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c5", label: "Dresses", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c6", label: "Jackets", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c7", label: "Shorts", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c8", label: "Kurta", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c9", label: "Saree", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
+  { id: "c10", label: "Socks", color: "#F3F4F6", darkColor: "#1A1A1A", iconColor: "#101010" },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const fmt = (n: number) => "₹" + n.toLocaleString("en-IN");
+// The product catalog is priced in US dollars.
+const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 const Stars = ({ rating }: { rating: number }) => (
   <div className="flex items-center gap-0.5">
@@ -613,14 +654,14 @@ function Navbar({
   return (
     <div className="sticky top-0 z-50 pt-4 px-4 md:px-6 w-full">
       <header
-        className="max-w-[1400px] mx-auto h-[72px] flex items-center justify-between px-6 rounded-2xl backdrop-blur-2xl transition-colors duration-300 shadow-sm border"
+        className="max-w-[1400px] mx-auto h-[72px] flex items-center justify-between px-3 md:px-6 rounded-2xl backdrop-blur-2xl transition-colors duration-300 shadow-sm border"
         style={{ background: dark ? "rgba(43, 32, 29, 0.6)" : "rgba(249, 246, 240, 0.6)", borderColor: tv(T.border, dark) }}
       >
         <div className="max-w-[1400px] w-full h-full flex items-center justify-between">
           {/* Logo */}
           <button onClick={onHomeClick} className="flex-shrink-0 flex flex-col leading-none justify-center text-left">
             <span
-              className="text-[30px] font-medium tracking-wide"
+              className="text-[18px] md:text-[30px] font-medium tracking-wide whitespace-nowrap"
               style={{
                 fontFamily: "'LEMON MILK', 'Lemon Milk Pro', sans-serif",
                 color: tv(T.textPrimary, dark),
@@ -639,7 +680,7 @@ function Navbar({
           </div>
 
           {/* Search */}
-          <div className="flex-1 max-w-2xl mx-auto relative px-8">
+          <div className="flex-1 min-w-0 max-w-2xl mx-auto relative px-2 md:px-8">
             <div className="relative flex items-center rounded-full border transition-colors duration-300"
               style={{ background: tv(T.inputBg, dark), borderColor: tv(T.inputBorder, dark) }}>
               <Search size={16} className="absolute left-4" style={{ color: tv(T.textSecond, dark) }} />
@@ -669,7 +710,7 @@ function Navbar({
 
           {/* Right */}
           <div className="flex-shrink-0 flex items-center gap-3 relative">
-            <button onClick={onNotifOpen} className="relative p-2 transition-colors duration-300"
+            <button onClick={onNotifOpen} className="relative p-2 transition-colors duration-300 hidden sm:block"
               style={{ color: tv(T.textSecond, dark) }}>
               <Bell size={20} />
               <span className="absolute top-1 right-1 w-2 h-2 rounded-full" style={{ background: P.teal }} />
@@ -787,7 +828,7 @@ function SectionHeader({ title, action }: { title: string; action?: string }) {
 
 // ─── Categories Section ───────────────────────────────────────────────────────
 
-function CategoriesSection() {
+function CategoriesSection({ onSelect }: { onSelect: (label: string) => void }) {
   const dark = useDark();
   const [active, setActive] = useState<string | null>(null);
 
@@ -808,7 +849,7 @@ function CategoriesSection() {
               transition={{ delay: i * 0.05 }}
               whileHover={{ y: -3, scale: 1.04 }}
               whileTap={{ scale: 0.95 }}
-              onClick={() => setActive(isActive ? null : cat.id)}
+              onClick={() => { setActive(cat.id); onSelect(cat.label); }}
               className="flex-shrink-0 flex flex-col items-center gap-2.5 px-4 py-3.5 rounded-2xl transition-all duration-200 cursor-pointer"
               style={{
                 background: isActive ? (dark ? "#F5F5F7" : "#111111") : tv(T.cardBg, dark),
@@ -908,8 +949,9 @@ function HeroCarousel({ onAddToCart, onProductClick }: { onAddToCart: (p: Produc
   const total = heroProducts.length;
   const paused = useRef(false);
 
-  const next = useCallback(() => setCurrent((c) => (c + 1) % total), [total]);
-  const prev = () => setCurrent((c) => (c - 1 + total) % total);
+  // total is 0 until products load; "x % 0" is NaN and would freeze the carousel.
+  const next = useCallback(() => setCurrent((c) => (total ? (c + 1) % total : 0)), [total]);
+  const prev = () => setCurrent((c) => (total ? (c - 1 + total) % total : 0));
 
   useEffect(() => {
     const id = setInterval(() => { if (!paused.current) next(); }, 5500);
@@ -920,10 +962,10 @@ function HeroCarousel({ onAddToCart, onProductClick }: { onAddToCart: (p: Produc
     ? ["#1A1A1A", "#141414", "#1F1F1F"]
     : ["#F3F4F6", "#F9FAFB", "#F3F4F6"];
 
+  if (!total) return null;
+
   return (
     <section className="max-w-[1400px] mx-auto px-6 pt-6 pb-4">
-
-
       <div
         className="relative flex items-center justify-center"
         style={{ height: 380 }}
@@ -939,7 +981,7 @@ function HeroCarousel({ onAddToCart, onProductClick }: { onAddToCart: (p: Produc
             <motion.div
               key={product.id}
               className="absolute cursor-pointer"
-              style={{ width: isCenter ? 572 : 400, originY: 0.5 }}
+              style={{ width: isCenter ? "min(572px, 82vw)" : "min(400px, 60vw)", originY: 0.5 }}
               animate={{
                 x: pos * 390, y: 0,
                 scale: isCenter ? 1 : 0.78,
@@ -1012,21 +1054,21 @@ function HeroCard({ product, bg, onAdd, active }: { product: Product; bg: string
       className="rounded-2xl overflow-hidden transition-colors duration-300"
       style={{ background: activeBg }}
     >
-      <div className="relative flex items-center justify-center overflow-hidden" style={{ background: bg, height: 260 }}>
+      <div className="relative flex items-center justify-center overflow-hidden" style={{ background: bg, height: 250 }}>
         {product.badge && (
           <span className="absolute top-3 left-3 z-10 text-[10px] font-semibold px-2 py-1 rounded-full shadow-sm"
             style={{ background: tv(T.cardBg, dark), color: tv(T.textPrimary, dark) }}>
             {product.badge}
           </span>
         )}
-        <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+        <img src={product.image} alt={product.name} className="w-full h-full object-contain bg-white" />
       </div>
       <div className="p-4">
         <div className="text-[10px] font-medium uppercase tracking-wider mb-0.5 transition-colors duration-300"
           style={{ color: tv(T.textSecond, dark) }}>{product.brand}</div>
-        <h3 className="text-sm font-semibold mb-1 transition-colors duration-300"
+        <h3 className="text-sm font-semibold mb-1 line-clamp-1 transition-colors duration-300"
           style={{ color: tv(T.textPrimary, dark) }}>{product.name}</h3>
-        <p className="text-[11px] mb-3 transition-colors duration-300"
+        <p className="text-[11px] mb-3 line-clamp-2 min-h-[2lh] transition-colors duration-300"
           style={{ color: tv(T.textSecond, dark) }}>{product.description}</p>
         <div className="flex items-center justify-between">
           <div>
@@ -1053,7 +1095,7 @@ function HeroCard({ product, bg, onAdd, active }: { product: Product; bg: string
 function ProductCard({ product, onAdd, onClick }: { product: Product; onAdd: () => void; onClick?: () => void }) {
   const dark = useDark();
   const { wishlist, toggleWishlist } = useCart();
-  const isWishlisted = wishlist.includes(product.id);
+  const isWishlisted = wishlist.some((w) => w.id === product.id);
   const [added, setAdded] = useState(false);
 
   const handleAdd = (e: React.MouseEvent) => {
@@ -1080,7 +1122,7 @@ function ProductCard({ product, onAdd, onClick }: { product: Product; onAdd: () 
             -{discount}%
           </span>
         )}
-        <button onClick={(e) => { e.stopPropagation(); toggleWishlist(product.id); }}
+        <button onClick={(e) => { e.stopPropagation(); toggleWishlist(product); }}
           className="absolute top-2 right-2 w-7 h-7 rounded-full shadow-sm flex items-center justify-center transition-colors duration-300"
           style={{ background: tv(T.cardBg, dark) }}>
           <Heart size={13} className={isWishlisted ? "fill-red-500 text-red-500" : "text-gray-400"} />
@@ -1123,7 +1165,7 @@ function RecommendedSection({ onAddToCart, onProductClick }: { onAddToCart: (p: 
   return (
     <section className="max-w-[1400px] mx-auto px-6 pb-8">
       <SectionHeader title="Recommended For You" action="View all" />
-      <div className="grid grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {recommendedProducts.map((p) => (
           <ProductCard key={p.id} product={p} onAdd={() => onAddToCart(p)} onClick={() => onProductClick(p)} />
         ))}
@@ -1185,7 +1227,7 @@ function TrendingSection({ onAddToCart, onProductClick }: { onAddToCart: (p: Pro
   return (
     <section className="max-w-[1400px] mx-auto px-6 pb-12">
       <SectionHeader title="Trending Now" action="Discover" />
-      <div className="grid grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {trendingProducts.map((p) => (
           <ProductCard key={p.id} product={p} onAdd={() => onAddToCart(p)} onClick={() => onProductClick(p)} />
         ))}
@@ -1201,7 +1243,7 @@ function BestSellersSection({ onAddToCart, onProductClick }: { onAddToCart: (p: 
   return (
     <section className="max-w-[1400px] mx-auto px-6 pb-12">
       <SectionHeader title="Best Sellers" action="View all" />
-      <div className="grid grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {bestSellers.map((p) => (
           <ProductCard key={p.id} product={p} onAdd={() => onAddToCart(p)} onClick={() => onProductClick(p)} />
         ))}
@@ -1213,10 +1255,8 @@ function BestSellersSection({ onAddToCart, onProductClick }: { onAddToCart: (p: 
 // ─── Wishlist Drawer ────────────────────────────────────────────────────────────
 
 function WishlistDrawer({ open, onClose, onAddToCart }: { open: boolean; onClose: () => void; onAddToCart: (p: Product) => void }) {
-  const { allProducts } = useProductStore();
   const dark = useDark();
-  const { wishlist, toggleWishlist } = useCart();
-  const wishlistProducts = allProducts.filter((p: Product) => wishlist.includes(p.id));
+  const { wishlist: wishlistProducts, toggleWishlist } = useCart();
 
   return (
     <AnimatePresence>
@@ -1266,12 +1306,12 @@ function WishlistDrawer({ open, onClose, onAddToCart }: { open: boolean; onClose
                       <div className="text-sm font-bold mt-0.5 transition-colors duration-300"
                         style={{ color: tv(T.textPrimary, dark) }}>{fmt(item.price)}</div>
                       <div className="flex items-center justify-between mt-1.5">
-                        <button onClick={() => { onAddToCart(item); toggleWishlist(item.id); }}
+                        <button onClick={() => { onAddToCart(item); toggleWishlist(item); }}
                           className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-1.5"
                           style={{ background: tv(T.btnBg, dark), color: tv(T.btnText, dark) }}>
                           <ShoppingCart size={11} /> Move to Cart
                         </button>
-                        <button onClick={() => toggleWishlist(item.id)}
+                        <button onClick={() => toggleWishlist(item)}
                           className="text-gray-400 hover:text-red-500 transition-colors">
                           <Trash2 size={13} />
                         </button>
@@ -1646,13 +1686,26 @@ function CartDrawer({ open, onClose, checkoutTrigger, onCheckoutTriggered }: {
 
 // ─── Filters Panel ────────────────────────────────────────────────────────────
 
-function FiltersPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+interface Filters {
+  category?: string; brand?: string; price_max?: number; rating_min?: number;
+}
+
+const MAX_PRICE = 250;
+
+function FiltersPanel({ open, onClose, onApply }: { open: boolean; onClose: () => void; onApply: (f: Filters) => void }) {
   const dark = useDark();
-  const [priceRange, setPriceRange] = useState(50000);
-  const [selectedCats, setSelectedCats] = useState<string[]>([]);
+  const [priceRange, setPriceRange] = useState(MAX_PRICE);
+  const [selectedCat, setSelectedCat] = useState("");
+  const [selectedBrand, setSelectedBrand] = useState("");
   const [selectedRating, setSelectedRating] = useState(0);
-  const cats = ["Electronics", "Clothing", "Footwear", "Watches", "Bags"];
-  const toggleCat = (c: string) => setSelectedCats((p) => p.includes(c) ? p.filter((x) => x !== c) : [...p, c]);
+  const cats = ["Jeans", "T-Shirts", "Polos", "Sneakers", "Dress", "Jackets"];
+  const toggleCat = (c: string) => setSelectedCat((p) => (p === c ? "" : c));
+  const apply = () => onApply({
+    category: selectedCat || undefined,
+    brand: selectedBrand || undefined,
+    price_max: priceRange < MAX_PRICE ? priceRange : undefined,
+    rating_min: selectedRating || undefined,
+  });
 
   return (
     <AnimatePresence>
@@ -1683,12 +1736,12 @@ function FiltersPanel({ open, onClose }: { open: boolean; onClose: () => void })
                       <div onClick={() => toggleCat(c)}
                         className="w-4 h-4 rounded border-2 flex items-center justify-center transition-all"
                         style={{
-                          background: selectedCats.includes(c) ? tv(T.btnBg, dark) : "transparent",
-                          borderColor: selectedCats.includes(c) ? tv(T.btnBg, dark) : tv(T.border, dark)
+                          background: selectedCat === c ? tv(T.btnBg, dark) : "transparent",
+                          borderColor: selectedCat === c ? tv(T.btnBg, dark) : tv(T.border, dark)
                         }}>
-                        {selectedCats.includes(c) && <Check size={10} style={{ color: tv(T.btnText, dark) }} />}
+                        {selectedCat === c && <Check size={10} style={{ color: tv(T.btnText, dark) }} />}
                       </div>
-                      <span className="text-sm transition-colors duration-300" style={{ color: tv(T.textPrimary, dark) }}>{c}</span>
+                      <span onClick={() => toggleCat(c)} className="text-sm transition-colors duration-300" style={{ color: tv(T.textPrimary, dark) }}>{c}</span>
                     </label>
                   ))}
                 </div>
@@ -1697,12 +1750,12 @@ function FiltersPanel({ open, onClose }: { open: boolean; onClose: () => void })
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wider mb-3 transition-colors duration-300"
                   style={{ color: tv(T.textPrimary, dark) }}>Price Range</h4>
-                <input type="range" min={0} max={50000} value={priceRange}
+                <input type="range" min={5} max={MAX_PRICE} step={5} value={priceRange}
                   onChange={(e) => setPriceRange(+e.target.value)}
                   className="w-full" style={{ accentColor: P.teal }} />
                 <div className="flex justify-between text-xs mt-1 transition-colors duration-300"
                   style={{ color: tv(T.textSecond, dark) }}>
-                  <span>₹0</span><span>{fmt(priceRange)}</span>
+                  <span>{fmt(5)}</span><span>{fmt(priceRange)}</span>
                 </div>
               </div>
 
@@ -1724,10 +1777,14 @@ function FiltersPanel({ open, onClose }: { open: boolean; onClose: () => void })
                 <h4 className="text-xs font-semibold uppercase tracking-wider mb-3 transition-colors duration-300"
                   style={{ color: tv(T.textPrimary, dark) }}>Brands</h4>
                 <div className="flex flex-wrap gap-2">
-                  {["Nike", "Apple", "Sony", "Zara", "Levi's", "H&M", "Fossil", "Converse"].map((b) => (
-                    <button key={b}
+                  {["adidas", "Levi's", "Lee", "Hanes", "Under Armour", "Skechers", "Gildan", "Wrangler"].map((b) => (
+                    <button key={b} onClick={() => setSelectedBrand((p) => (p === b ? "" : b))}
                       className="px-3 py-1 text-xs font-medium rounded-full border transition-colors duration-200"
-                      style={{ borderColor: tv(T.border, dark), color: tv(T.textSecond, dark), background: "transparent" }}>
+                      style={{
+                        borderColor: tv(T.border, dark),
+                        color: selectedBrand === b ? tv(T.btnText, dark) : tv(T.textSecond, dark),
+                        background: selectedBrand === b ? tv(T.btnBg, dark) : "transparent",
+                      }}>
                       {b}
                     </button>
                   ))}
@@ -1737,12 +1794,12 @@ function FiltersPanel({ open, onClose }: { open: boolean; onClose: () => void })
 
             <div className="p-5 flex gap-3 transition-colors duration-300"
               style={{ borderTop: `1px solid ${tv(T.border, dark)}` }}>
-              <button onClick={() => { setSelectedCats([]); setSelectedRating(0); setPriceRange(50000); }}
+              <button onClick={() => { setSelectedCat(""); setSelectedBrand(""); setSelectedRating(0); setPriceRange(MAX_PRICE); }}
                 className="flex-1 py-3 rounded-xl text-sm font-semibold transition-colors duration-200"
                 style={{ border: `1px solid ${tv(T.border, dark)}`, color: tv(T.textSecond, dark) }}>
                 Clear All
               </button>
-              <button onClick={onClose}
+              <button onClick={apply}
                 className="flex-1 py-3 rounded-xl text-sm font-semibold transition-all duration-200"
                 style={{ background: tv(T.btnBg, dark), color: tv(T.btnText, dark) }}>
                 Apply
@@ -1873,7 +1930,7 @@ function VoicePopup({ open, transcript, listening, onClose }: {
       {open && (
         <motion.div initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 20, scale: 0.95 }} transition={{ type: "spring", damping: 24, stiffness: 350 }}
-          className="fixed bottom-28 left-1/2 -translate-x-1/2 w-[400px] rounded-2xl shadow-2xl z-40 p-5 transition-colors duration-300"
+          className="fixed bottom-28 left-1/2 -translate-x-1/2 w-[min(400px,92vw)] rounded-2xl shadow-2xl z-[53] p-5 transition-colors duration-300"
           style={{ background: tv(T.navBg, dark), border: `1px solid ${tv(T.border, dark)}` }}>
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -1889,7 +1946,7 @@ function VoicePopup({ open, transcript, listening, onClose }: {
             style={{ background: tv(T.inputBg, dark), color: tv(T.textPrimary, dark) }}>
             {transcript || (
               <span style={{ color: tv(T.textMuted, dark) }} className="italic">
-                Say something like "Show shoes under 2000"
+                Say something like "Show shoes under 50"
               </span>
             )}
           </div>
@@ -1920,7 +1977,7 @@ function BottomDock({ onFilters, onCart, onWishlist, onVoiceTrain, cartCount, wi
   ];
 
   return (
-    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40">
+    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[52]">
       <motion.div
         initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", damping: 22, stiffness: 250, delay: 0.3 }}
@@ -2001,13 +2058,14 @@ function BottomDock({ onFilters, onCart, onWishlist, onVoiceTrain, cartCount, wi
 
 function SearchResults({
   open, query, onClose, onAddToCart, onProductClick, allProducts,
-  prefetchedResults, prefetchedTotal,
+  prefetchedResults, prefetchedTotal, onResults,
 }: {
   open: boolean; query: string; onClose: () => void;
   onAddToCart: (p: Product) => void; onProductClick: (p: Product) => void;
   allProducts: Product[];
   prefetchedResults?: Product[] | null;
   prefetchedTotal?: number | null;
+  onResults: (list: Product[]) => void;
 }) {
   const dark = useDark();
   const [results, setResults] = useState<Product[]>([]);
@@ -2050,6 +2108,10 @@ function SearchResults({
       .finally(() => setLoading(false));
   }, [open, query, allProducts, prefetchedResults, prefetchedTotal]);
 
+  useEffect(() => {
+    if (results.length > 0) onResults(results);
+  }, [results]);
+
   return (
     <AnimatePresence>
       {open && query.trim() !== "" && (
@@ -2079,7 +2141,7 @@ function SearchResults({
             </div>
 
             {/* Results */}
-            <div className="flex-1 overflow-y-auto p-5">
+            <div id="search-results-scroll" className="flex-1 overflow-y-auto p-5">
               {loading ? (
                 <div className="flex justify-center py-16"><Loader color={tv(T.textPrimary, dark)} size={36} /></div>
               ) : results.length === 0 ? (
@@ -2093,7 +2155,7 @@ function SearchResults({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
                   {results.map((p) => (
                     <ProductCard key={p.id} product={p}
                       onAdd={() => onAddToCart(p)}
@@ -2141,7 +2203,7 @@ function Footer() {
   ];
 
   const trustBadges = [
-    { icon: Truck, label: "Free Shipping", desc: "On orders over ₹999" },
+    { icon: Truck, label: "Free Shipping", desc: "On orders over $50" },
     { icon: Shield, label: "Secure Payment", desc: "100% protected transactions" },
     { icon: RotateCcw, label: "Easy Returns", desc: "30-day return policy" },
     { icon: Package, label: "Fast Delivery", desc: "2-3 days nationwide" },
@@ -2214,7 +2276,7 @@ function Footer() {
 function ProductDetailsView({ product, onBack, onAddToCart }: { product: Product; onBack: () => void; onAddToCart: (p: Product) => void }) {
   const dark = useDark();
   const { wishlist, toggleWishlist } = useCart();
-  const isWishlisted = wishlist.includes(product.id);
+  const isWishlisted = wishlist.some((w) => w.id === product.id);
   const [added, setAdded] = useState(false);
 
   const handleAdd = () => { onAddToCart(product); setAdded(true); setTimeout(() => setAdded(false), 1500); };
@@ -2238,7 +2300,7 @@ function ProductDetailsView({ product, onBack, onAddToCart }: { product: Product
               -{discount}% OFF
             </span>
           )}
-          <button onClick={() => toggleWishlist(product.id)}
+          <button onClick={() => toggleWishlist(product)}
             className="absolute top-5 right-5 w-12 h-12 rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110"
             style={{ background: tv(T.cardBg, dark) }}>
             <Heart size={22} className={isWishlisted ? "fill-red-500 text-red-500" : "text-gray-400"} />
@@ -2278,7 +2340,7 @@ function ProductDetailsView({ product, onBack, onAddToCart }: { product: Product
           <div className="pt-4">
             <motion.button whileTap={{ scale: 0.98 }} onClick={handleAdd}
               className="w-full py-5 rounded-2xl font-bold text-lg flex items-center justify-center gap-3 transition-all duration-300 shadow-2xl"
-              style={{ background: added ? P.greenBtn : tv(T.btnBg, dark), color: added ? "#fff" : tv(T.btnText, dark) }}>
+              style={{ background: added ? P.teal : tv(T.btnBg, dark), color: added ? "#fff" : tv(T.btnText, dark) }}>
               {added ? <><Check size={22} /> Added to Cart</> : <><ShoppingCart size={22} /> Add to Cart</>}
             </motion.button>
           </div>
@@ -2308,8 +2370,12 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState<"home" | "categories" | "deals" | "about">("home");
   const [voiceCheckoutTrigger, setVoiceCheckoutTrigger] = useState(false);
   const recognitionRef = useRef<any>(null);
+  const popupTimerRef = useRef<number | undefined>(undefined);
   // Tracks the first product currently visible on screen — used by "add to cart" voice command
   const visibleProductsRef = useRef<Product[]>([]);
+  // The voice handler is memoised, so it reads the open product through a ref.
+  const selectedProductRef = useRef<Product | null>(null);
+  useEffect(() => { selectedProductRef.current = selectedProduct; }, [selectedProduct]);
 
   const goHome = () => {
     setSelectedProduct(null);
@@ -2329,11 +2395,18 @@ export default function App() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
+    useProductStore.getState().fetchProducts();
     (async () => {
       await useAuth.getState().init();
-      useProductStore.getState().fetchProducts();
       await useCart.getState().fetchCart();
     })();
+
+    const handleSessionExpired = () => {
+      useAuth.setState({ user: null });
+      useCart.getState().clearCart();
+      useAuth.getState().openAuth("login");
+    };
+    window.addEventListener("vani:session-expired", handleSessionExpired);
 
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
@@ -2345,6 +2418,7 @@ export default function App() {
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("vani:session-expired", handleSessionExpired);
       clearTimeout(timer);
     };
   }, []);
@@ -2380,6 +2454,32 @@ export default function App() {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
+  // The results panel would sit on top of the cart, so close it when the cart opens.
+  useEffect(() => {
+    if (cartOpen) {
+      setSubmittedSearch("");
+      setVoiceSearchPrefill(null);
+    }
+  }, [cartOpen]);
+
+  const showSearch = (query: string) => {
+    setVoiceSearchPrefill(null);
+    setSubmittedSearch(query);
+  };
+
+  const applyFilters = async (filters: Filters) => {
+    setFiltersOpen(false);
+    const label = [filters.brand, filters.category].filter(Boolean).join(" ") || "Filtered products";
+    try {
+      const data = await productsApi.list({ ...filters, limit: 50 });
+      const results = (data.products || []).map((p: Record<string, unknown>) => normalizeProduct(p));
+      setVoiceSearchPrefill({ results, total: data.total ?? results.length });
+      setSubmittedSearch(label);
+    } catch (e) {
+      console.error("Filter error", e);
+    }
+  };
+
   const processVoiceCommand = useCallback(async (command: string) => {
     const skipMessages = [
       "Voice recognition not supported.",
@@ -2393,6 +2493,7 @@ export default function App() {
       const intentData = res.intent || {};
       const intentName = intentData.intent || res.action;
       const actionName = res.action;
+      let reply: string = res.message;
 
       if (actionName === "search_products" || intentName === "search_products") {
         // "show kurta" → search and display results
@@ -2429,17 +2530,15 @@ export default function App() {
         setSubmittedSearch(query);
 
       } else if (actionName === "add_first_visible" || (intentName === "add_to_cart" && !intentData.product_name)) {
-        // "add to cart" with no product name → add first visible product
-        const firstProduct = visibleProductsRef.current[0];
-        if (firstProduct) {
-          const success = await useCart.getState().addItem(firstProduct);
-          if (success) {
-            setTranscript(`Added "${firstProduct.name}" to your cart ✓`);
-          } else {
-            setTranscript("Please sign in to add items to your cart.");
-          }
+        // "add to cart" with no product name → the open product, else the first one on screen
+        const target = selectedProductRef.current ?? visibleProductsRef.current[0];
+        if (target) {
+          const success = await useCart.getState().addItem(target);
+          reply = success
+            ? `Added "${target.name}" to your cart ✓`
+            : "Couldn't add that to your cart. Please try again.";
         } else {
-          setTranscript("No products visible to add. Try saying 'show kurta' first.");
+          reply = "No products visible to add. Try saying 'show kurta' first.";
         }
 
       } else if (actionName === "add_to_cart" || intentName === "add_to_cart") {
@@ -2464,15 +2563,26 @@ export default function App() {
         setTimeout(() => setVoiceCheckoutTrigger(true), 400);
 
       } else if (intentName === "product_details" && res.data) {
+        setSubmittedSearch("");
+        setVoiceSearchPrefill(null);
         setSelectedProduct(normalizeProduct(res.data as Record<string, unknown>));
         setCurrentPage("home");
+
+      } else if (intentName === "next_page" || intentName === "previous_page") {
+        const forward = intentName === "next_page";
+        if (!forward && selectedProductRef.current) {
+          setSelectedProduct(null); // "go back" from a product page
+        } else {
+          const panel = document.getElementById("search-results-scroll");
+          (panel ?? window).scrollBy({ top: (forward ? 1 : -1) * window.innerHeight * 0.6, behavior: "smooth" });
+        }
       }
 
-      if (res.message) {
-        setTranscript(res.message);
+      if (reply) {
+        setTranscript(reply);
       }
 
-      setTimeout(() => setVoiceOpen(false), 3000);
+      popupTimerRef.current = window.setTimeout(() => setVoiceOpen(false), 3000);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Voice command failed";
       setTranscript(msg.includes("authenticated") || msg.includes("Not authenticated")
@@ -2490,12 +2600,21 @@ export default function App() {
     const r = new SR();
     let finalText = "";
     r.lang = "en-IN"; r.continuous = false; r.interimResults = true;
-    r.onstart = () => { setListening(true); setVoiceOpen(true); setTranscript(""); finalText = ""; };
+    r.onstart = () => {
+      window.clearTimeout(popupTimerRef.current); // don't let the last command close this one
+      setListening(true); setVoiceOpen(true); setTranscript(""); finalText = "";
+    };
     r.onresult = (e: any) => {
       finalText = Array.from(e.results).map((x: any) => x[0].transcript).join("");
       setTranscript(finalText);
     };
-    r.onerror = () => { setListening(false); setTranscript("Could not understand. Please try again."); };
+    r.onerror = (e: any) => {
+      setListening(false);
+      setVoiceOpen(true);
+      setTranscript(e?.error === "not-allowed"
+        ? "Microphone is blocked. Allow it in your browser settings."
+        : "Could not understand. Please try again.");
+    };
     r.onend = () => {
       setListening(false);
       const cmd = finalText.trim();
@@ -2583,7 +2702,8 @@ export default function App() {
                 <ProductDetailsView key="details" product={selectedProduct} onBack={() => setSelectedProduct(null)} onAddToCart={addItem} />
               ) : currentPage === "categories" ? (
                 <motion.div key="categories" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                  <CategoriesSection />
+                  <CategoriesSection onSelect={showSearch} />
+                  <ServerStatus />
                   <TrendingSection onAddToCart={addItem} onProductClick={setSelectedProduct} />
                 </motion.div>
               ) : currentPage === "deals" ? (
@@ -2604,6 +2724,7 @@ export default function App() {
               ) : (
                 <motion.div key="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <BrandTagline />
+                  <ServerStatus />
                   <HeroCarousel onAddToCart={addItem} onProductClick={setSelectedProduct} />
                   <RecommendedSection onAddToCart={addItem} onProductClick={setSelectedProduct} />
                   <TrendingSection onAddToCart={addItem} onProductClick={setSelectedProduct} />
@@ -2631,7 +2752,7 @@ export default function App() {
           <OrdersDrawer open={ordersOpen} onClose={() => setOrdersOpen(false)} />
           <AuthModal />
           <WishlistDrawer open={wishlistOpen} onClose={() => setWishlistOpen(false)} onAddToCart={addItem} />
-          <FiltersPanel open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+          <FiltersPanel open={filtersOpen} onClose={() => setFiltersOpen(false)} onApply={applyFilters} />
           <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} />
           <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
           <VoicePopup open={voiceOpen} transcript={transcript} listening={listening} onClose={() => setVoiceOpen(false)} />
@@ -2644,6 +2765,7 @@ export default function App() {
             allProducts={allProducts}
             prefetchedResults={voiceSearchPrefill?.results}
             prefetchedTotal={voiceSearchPrefill?.total}
+            onResults={(list) => { visibleProductsRef.current = list; }}
           />
         </div>
       </div>

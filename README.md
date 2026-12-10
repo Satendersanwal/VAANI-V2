@@ -1,5 +1,7 @@
 # VANI — Voice Assisted Navigation for Intelligent Commerce
 
+**[Live demo →](https://vani-v2.onrender.com)** (free hosting, so the first load can take up to a minute)
+
 > **A full-stack, voice-first e-commerce platform.** Speak a command, VANI understands it, finds the products, manages your cart, and completes your order — all hands-free.
 
 ---
@@ -108,7 +110,7 @@ VANI is a **voice-controlled e-commerce application** where users interact entir
                                ▼
                     ┌────────────────────┐
                     │  Groq Cloud API    │
-                    │  llama-3.1-8b-inst │
+                    │  gpt-oss-20b       │
                     └────────────────────┘
 ```
 
@@ -183,7 +185,7 @@ The complete journey of a voice command from mic to response:
 | **Pydantic** | 2.9.0 | Data validation & serialization |
 | **python-jose** | 3.3.0 | JWT signing & verification (HS256) |
 | **bcrypt** | 4.2.1 | Password hashing |
-| **Groq SDK** | 0.11.0 | LLM fallback (`llama-3.1-8b-instant`) |
+| **Groq SDK** | 0.11.0 | LLM fallback (`openai/gpt-oss-20b`) |
 | **python-dotenv** | 1.0.1 | Environment variable loading |
 | **httpx** | 0.27.0 | Async HTTP client |
 | **pytest** | 8.3.0 | Test framework |
@@ -312,7 +314,7 @@ Voice Command (string)
       │                     │
       ▼                     ▼
   Return result      ┌──────────────────┐
-                     │  _groq_parse()   │  ← Groq llama-3.1-8b-instant
+                     │  _groq_parse()   │  ← Groq openai/gpt-oss-20b
                      └────────┬─────────┘
                               │
                    Parse JSON from LLM
@@ -400,24 +402,21 @@ raw command
 clean query string  →  intent.query
 ```
 
-#### `_finalize_search_intent()`
+#### Final score
 
-Ensures `search_products` always has a usable query:
+`_finalize_search_intent()` makes sure a search always has a usable query (falling back to the category, brand or color). `_score_rule_search()` then decides who should handle it:
 ```
-if intent.query is None:
-    intent.query = intent.category OR intent.brand OR intent.color
-
-if intent.query is not None:
-    intent.confidence = max(intent.confidence, 0.8)
-
-intent.confidence = min(intent.confidence, 1.0)
+query has 3 words or fewer                      → confidence ≥ 0.8  (rules)
+query has 4–5 words and a known filter          → confidence ≥ 0.8  (rules)
+anything longer, e.g. "something to wear to
+a beach wedding"                                → confidence 0.5    (Groq LLM)
 ```
 
 ### 5.3 Groq LLM Fallback
 
 `_groq_parse(command: str) → ParsedIntent` (async)
 
-When the rule-based parser's confidence is below `0.7`, the system calls the Groq API with `llama-3.1-8b-instant`.
+When the rule-based parser's confidence is below `0.7`, the system calls the Groq API with `openai/gpt-oss-20b` (override with `GROQ_MODEL`).
 
 **System Prompt:**
 ```
@@ -435,9 +434,9 @@ Respond with ONLY valid JSON, no markdown, no explanation.
 ```
 
 **Groq API Config:**
-- Model: `llama-3.1-8b-instant`
+- Model: `openai/gpt-oss-20b`, with low reasoning effort
 - Temperature: `0.1` (near-deterministic)
-- Max tokens: `256`
+- Max tokens: `1024`
 - Response format: `{"type": "json_object"}`
 - Resulting confidence: `0.85` (if successful)
 
@@ -961,7 +960,7 @@ auth_middleware.get_current_user(credentials)
 |---|---|---|
 | JWT Algorithm | `HS256` | — |
 | JWT Expiry | `24 hours` | `JWT_EXPIRY_HOURS` |
-| Secret Key | `fallback-dev-secret-change-in-production` | `JWT_SECRET` |
+| Secret Key | random on each start (set it in production) | `JWT_SECRET` |
 | Password Hash | bcrypt (adaptive rounds) | — |
 
 > ⚠️ **Always set `JWT_SECRET` to a strong random value in production.**
